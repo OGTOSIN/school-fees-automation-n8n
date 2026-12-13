@@ -1,0 +1,96 @@
+{
+  "name": "School Fee Error alert",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Error alert\nPublish this workflow, then in the main workflow (School fees automation) open the three dots menu, Settings, and pick this one as the Error workflow. It emails the bursar when a scheduled run fails, not when I click Run by hand. It needs a Gmail credential and an email address on the Email the bursar node.",
+        "height": 200,
+        "width": 420,
+        "color": 7
+      },
+      "id": "7655e601-b366-4fbb-bcc4-a6a7d9359b29",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -64
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "324d2c6b-2d92-4690-97d1-7248db257023",
+      "name": "When a workflow fails",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        48,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "YOUR_EMAIL_ADDRESS",
+        "subject": "=Failed: {{ $json.workflow.name }}",
+        "message": "=Workflow: {{ $json.workflow.name }}<br>Node: {{ $json.execution.lastNodeExecuted }}<br>Error: {{ $json.execution.error.message }}<br>Open: {{ $json.execution.url }}",
+        "options": {}
+      },
+      "id": "ac86587f-ca50-43c3-afe7-3288b0ee4b4b",
+      "name": "Email the bursar",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        272,
+        256
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## Output: what is written or sent\nWhen a workflow fails, Email the bursar",
+        "height": 230,
+        "width": 430,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        160
+      ],
+      "id": "2892a24c-f90b-4c36-af12-e5471345efc1",
+      "name": "Stage 1: output"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When a workflow fails": {
+      "main": [
+        [
+          {
+            "node": "Email the bursar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": [],
+  "tags": []
+}

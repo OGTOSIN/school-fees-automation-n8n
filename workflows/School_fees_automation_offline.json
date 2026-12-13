@@ -1,0 +1,3775 @@
+{
+  "name": "School fees automation (offline)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Find probable duplicate IDs\nReads data/students.xlsx and writes a list of candidate pairs to the school folder (out_duplicate_ids). Nothing is merged. The bursar decides each pair and records it in data/id_mapping.xlsx.",
+        "height": 154,
+        "width": 900,
+        "color": 7
+      },
+      "id": "81689c7b-52e7-4204-9881-04cfb1a79cbf",
+      "name": "Duplicates: Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1104,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "fileSelector": "={{ $('Settings').first().json.base }}/data/students.xlsx",
+        "options": {}
+      },
+      "id": "85694809-374a-4fdc-9cb2-a5048785075e",
+      "name": "Duplicates: Open students",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1152,
+        736
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "id": "26906d21-5553-46aa-baf2-5e0faf012e45",
+      "name": "Duplicates: Rows students",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        1360,
+        736
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// shared helpers\nconst S = $('Settings').first().json;\nconst rows = n => $(n).all().map(i => i.json).filter(r => Object.keys(r).length && !r.error);\nconst txt = v => String(v ?? '').trim();\nconst money = v => { const n = Number(String(v ?? '').replace(/[^0-9.\\-]/g, '')); return Math.round((n || 0) * 100) / 100; };\nconst sum = (a, f) => Math.round(a.reduce((t, x) => t + money(f(x)), 0) * 100) / 100;\nconst day = v => {\n  if (typeof v === 'number') return new Date(Math.round((v - 25569) * 86400000)).toISOString().slice(0, 10);\n  const s = txt(v); let m;\n  if ((m = s.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})/))) return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;\n  if ((m = s.match(/^(\\d{1,2})[\\/\\-](\\d{1,2})[\\/\\-](\\d{4})/))) return `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;\n  const M = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');\n  if ((m = s.match(/^(\\d{1,2})[ \\-]([A-Za-z]{3})[A-Za-z]*[ \\-](\\d{2,4})/)) && M.includes(m[2].toLowerCase()))\n    return `${m[3].length === 2 ? '20' + m[3] : m[3]}-${String(M.indexOf(m[2].toLowerCase()) + 1).padStart(2,'0')}-${m[1].padStart(2,'0')}`;\n  throw new Error(`Date not understood: \"${s}\". Use DD/MM/YYYY.`);\n};\nconst esc = v => txt(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');\nconst naira = v => 'NGN ' + money(v).toLocaleString('en-NG', { minimumFractionDigits: 2 });\nconst stamp = $now.toFormat('yyyyLLdd_HHmmss');\nconst today = $now.toFormat('yyyy-LL-dd');\nconst page = body => `<!doctype html><meta charset=\"utf-8\"><style>body{font:13px Arial,sans-serif}section{page-break-after:always;padding:24px;max-width:700px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #999;padding:5px;text-align:left}</style>${body}`;\n\nconst list = rows('Duplicates: Rows students');\nconst key = r => txt(r.name).toLowerCase().replace(/[^a-z ]/g,' ').split(/\\s+/).filter(Boolean).sort();\nconst phone = r => txt(r.parent_phone).replace(/\\D/g,'').slice(-10);\nconst pairs = [];\nfor (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {\n  const a = list[i], b = list[j], x = key(a), y = key(b);\n  const shared = x.filter(t => y.includes(t)).length;\n  if (shared < 2) continue;\n  const why = [`${shared} name parts match`];\n  const sameName = shared === Math.max(x.length, y.length);\n  const samePhone = phone(a) && phone(a) === phone(b);\n  const sameClass = txt(a.class) === txt(b.class);\n  if (samePhone) why.push('same parent phone');\n  if (sameClass) why.push('same class');\n  if (sameName || samePhone || sameClass)\n    pairs.push({ id_a: a.student_id, name_a: a.name, id_b: b.student_id, name_b: b.name, reasons: why.join('; '), bursar_decision: '' });\n}\nreturn [{ json: { stamp, pairs: pairs.length ? pairs : [{ id_a: '', name_a: 'No probable duplicates found', id_b: '', name_b: '', reasons: '', bursar_decision: '' }] } }];\n"
+      },
+      "id": "6f4d83ac-4fa3-42f0-9c21-3e91f0d648d2",
+      "name": "Duplicates: Compare names",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1600,
+        736
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('Duplicates: Compare names').first().json.pairs.map(r => ({ json: r }));"
+      },
+      "id": "77fb5bec-e7f7-49b3-9977-5063febd96a5",
+      "name": "Duplicates: List pairs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1872,
+        736
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "id": "09bdba39-13ed-418e-ad35-8657f9513c5a",
+      "name": "Duplicates: Make pairs",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        2096,
+        736
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Settings').first().json.base }}/out_duplicate_ids_{{ $('Duplicates: Compare names').first().json.stamp }}.xlsx",
+        "options": {}
+      },
+      "id": "090ee314-8048-4c53-ada4-be9f77fe67b7",
+      "name": "Duplicates: Save pairs",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        2304,
+        736
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Bills\nI take the term and due date from Settings, then bill every active student from data/students.xlsx, fees.xlsx and discounts.xlsx. Students already billed are skipped. It writes the printable bills, the ERP billing file, the bill register, an exceptions list and control totals. I check the control totals before uploading to the ERP.",
+        "height": 250,
+        "width": 900,
+        "color": 7
+      },
+      "id": "39ea57b0-cf8c-4d35-90fa-b86887222c30",
+      "name": "Bills: Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1104,
+        1424
+      ]
+    },
+    {
+      "parameters": {
+        "fileSelector": "={{ $('Settings').first().json.base }}/data/students.xlsx",
+        "options": {}
+      },
+      "id": "c4a9c9df-5ba5-41ad-9939-230f332e9f8f",
+      "name": "Bills: Open students",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1152,
+        1824
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "id": "fd9ec69f-51d5-4db1-883d-f038b158c548",
+      "name": "Bills: Rows students",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        1360,
+        1824
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "fileSelector": "={{ $('Settings').first().json.base }}/data/fees.xlsx",
+        "options": {}
+      },
+      "id": "1303562a-2541-4236-a6ae-038a7e8fdf7f",
+      "name": "Bills: Open fees",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1584,
+        1824
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "id": "81806c21-a1be-40b3-9098-7809dfad6f56",
+      "name": "Bills: Rows fees",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        1808,
+        1824
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "fileSelector": "={{ $('Settings').first().json.base }}/data/discounts.xlsx",
+        "options": {}
+      },
+      "id": "88cb1a58-ce7e-4df1-bbbe-fcc49c88254c",
+      "name": "Bills: Open discounts",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        2032,
+        1824
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "id": "81247db4-69a4-48e8-a6b4-ba026e4deb57",
+      "name": "Bills: Rows discounts",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        2240,
+        1824
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "fileSelector": "={{ $('Settings').first().json.base }}/work_bill_register.xlsx",
+        "options": {}
+      },
+      "id": "5726fe57-3977-44f3-b28e-4c83d5e1b32c",
+      "name": "Bills: Open register",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        2464,
+        1824
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "id": "2dff0634-0787-4cfc-bc4c-543c1f9084a9",
+      "name": "Bills: Rows register",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        2688,
+        1824
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// shared helpers\nconst S = $('Settings').first().json;\nconst rows = n => $(n).all().map(i => i.json).filter(r => Object.keys(r).length && !r.error);\nconst txt = v => String(v ?? '').trim();\nconst money = v => { const n = Number(String(v ?? '').replace(/[^0-9.\\-]/g, '')); return Math.round((n || 0) * 100) / 100; };\nconst sum = (a, f) => Math.round(a.reduce((t, x) => t + money(f(x)), 0) * 100) / 100;\nconst day = v => {\n  if (typeof v === 'number') return new Date(Math.round((v - 25569) * 86400000)).toISOString().slice(0, 10);\n  const s = txt(v); let m;\n  if ((m = s.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})/))) return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;\n  if ((m = s.match(/^(\\d{1,2})[\\/\\-](\\d{1,2})[\\/\\-](\\d{4})/))) return `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;\n  const M = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');\n  if ((m = s.match(/^(\\d{1,2})[ \\-]([A-Za-z]{3})[A-Za-z]*[ \\-](\\d{2,4})/)) && M.includes(m[2].toLowerCase()))\n    return `${m[3].length === 2 ? '20' + m[3] : m[3]}-${String(M.indexOf(m[2].toLowerCase()) + 1).padStart(2,'0')}-${m[1].padStart(2,'0')}`;\n  throw new Error(`Date not understood: \"${s}\". Use DD/MM/YYYY.`);\n};\nconst esc = v => txt(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');\nconst naira = v => 'NGN ' + money(v).toLocaleString('en-NG', { minimumFractionDigits: 2 });\nconst stamp = $now.toFormat('yyyyLLdd_HHmmss');\nconst today = $now.toFormat('yyyy-LL-dd');\nconst page = body => `<!doctype html><meta charset=\"utf-8\"><style>body{font:13px Arial,sans-serif}section{page-break-after:always;padding:24px;max-width:700px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #999;padding:5px;text-align:left}</style>${body}`;\n\nconst students = rows('Bills: Rows students').filter(s => txt(s.status).toLowerCase() === 'active');\nconst fees = rows('Bills: Rows fees').filter(r => txt(r.term) === S.term);\nconst discounts = rows('Bills: Rows discounts');\nconst existing = rows('Bills: Rows register');\nif (!fees.length) throw new Error(`No fees found for term ${S.term}`);\nconst seen = {};\nstudents.forEach(s => seen[txt(s.student_id)] = (seen[txt(s.student_id)] || 0) + 1);\nconst bills = [], exceptions = [], erpBy = {}, pageBy = {};\nstudents.sort((a,b) => (txt(a.class)+txt(a.name)).localeCompare(txt(b.class)+txt(b.name)));\nfor (const s of students) {\n  const id = txt(s.student_id), cat = txt(s.fee_category) || 'NONE';\n  const lines = fees.filter(f => txt(f.class) === txt(s.class));\n  const rules = discounts.filter(d => txt(d.category) === cat);\n  let problem = '';\n  if (!id) problem = 'No student ID';\n  else if (seen[id] > 1) problem = 'Student ID used more than once';\n  else if (!lines.length) problem = `No fees for class ${s.class}`;\n  else if (cat !== 'NONE' && !rules.length) problem = `No discount rule for category ${cat}`;\n  if (problem) { exceptions.push({ student_id: id, name: s.name, class: s.class, problem }); continue; }\n  const items = lines.map(f => ({ label: txt(f.fee_type), amount: money(f.amount) }));\n  for (const d of rules) {\n    const target = lines.filter(f => !txt(d.fee_type) || txt(f.fee_type) === txt(d.fee_type));\n    const base = sum(target, f => f.amount);\n    const off = txt(d.rule).toLowerCase() === 'percent' ? Math.round(base * money(d.value)) / 100 : Math.min(base, money(d.value));\n    items.push({ label: `Discount: ${cat}`, amount: -off });\n  }\n  const total = sum(items, i => i.amount);\n  if (total < 0) { exceptions.push({ student_id: id, name: s.name, class: s.class, problem: 'Discounts exceed fees' }); continue; }\n  const bill_id = `${S.term}|${id}`;\n  bills.push({ bill_id, student_id: id, name: s.name, class: s.class, term: S.term, due_date: day(S.due_date), amount_billed: total });\n  // TODO(ERP template): rename these columns to match the school's ERP billing upload exactly\n  erpBy[bill_id] = { StudentID: id, StudentName: s.name, Class: s.class, Term: S.term, Amount: total, BillDate: today };\n  pageBy[bill_id] = `<section><h2>${esc(S.school_name)}</h2><h3>School fees bill: ${esc(S.term)}</h3><p><b>${esc(s.name)}</b><br>Class: ${esc(s.class)}<br>Student ID and payment reference: <b>${esc(id)}</b><br>Due: ${esc(S.due_date)}</p><table><tr><th>Item</th><th>Amount</th></tr>${items.map(i => `<tr><td>${esc(i.label)}</td><td>${naira(i.amount)}</td></tr>`).join('')}<tr><th>Total</th><th>${naira(total)}</th></tr></table><p>Please write ${esc(id)} in your transfer narration or on the bank teller.</p></section>`;\n}\nif (!bills.length) throw new Error('No bill could be produced. Check class names, term and student IDs.');\n\n// GATE: exists check, input check and confirmation before anything is issued\nconst had = new Map(existing.map(r => [txt(r.bill_id), r]));\nconst fresh = bills.filter(b => !had.has(b.bill_id));\nconst changed = bills.filter(b => had.has(b.bill_id) && Math.abs(money(had.get(b.bill_id).amount_billed) - b.amount_billed) > 0.001);\nconst kept = bills.length - fresh.length - changed.length;\nconst preview = `Preview for ${S.term}: ${bills.length} billable, ${fresh.length} new (total ${sum(fresh, b => b.amount_billed)}), ${kept} already billed and unchanged, ${changed.length} already billed with a different amount, ${exceptions.length} in exceptions.`;\nif (changed.length) throw new Error(`${preview} STOPPED. These already exist with another amount: ${changed.slice(0, 10).map(b => b.student_id).join(', ')}. Correct by reversal in the ERP, then fix the register by hand.`);\nif (!fresh.length) return [{ json: { skip: true, note: `${preview} Nothing to issue: every bill already exists.` } }];\nconst totals = `item,value\\nterm,${S.term}\\nactive students,${students.length}\\nnew bills issued,${fresh.length}\\nalready billed,${kept}\\nstudents in exceptions,${exceptions.length}\\ntotal billed now,${sum(fresh, b => b.amount_billed)}\\n`;\nreturn [{ json: { stamp, register: [...existing, ...fresh], erp: fresh.map(b => erpBy[b.bill_id]), totals, html: page(fresh.map(b => pageBy[b.bill_id]).join('')),\n  exceptions: exceptions.length ? exceptions : [{ student_id: '', name: 'No exceptions', class: '', problem: '' }] } }];\n"
+      },
+      "id": "31ff3799-0076-4a20-9963-d8697ebf2a91",
+      "name": "Bills: Calculate bills",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2912,
+        1824
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('Bills: Calculate bills').first().json.register.map(r => ({ json: r }));"
+      },
+      "id": "c11ca6a2-5abf-49e2-9a4a-22d6d0534ad9",
+      "name": "Bills: List register",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3120,
+        1824
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "id": "8e18bd35-b15b-4284-a6b6-098c5c268c20",
+      "name": "Bills: Make register",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        3344,
+        1824
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Settings').first().json.base }}/work_bill_register.xlsx",
+        "options": {}
+      },
+      "id": "25698feb-66e4-4229-a2c3-cc17c3e80f7c",
+      "name": "Bills: Save register",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        3568,
+        1824
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('Bills: Calculate bills').first().json.erp.map(r => ({ json: r }));"
+      },
+      "id": "65bc46af-c3cd-4e77-a748-33f94e69a173",
+      "name": "Bills: List ERP billing",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3792,
+        1824
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "id": "fb29fb8a-dfa7-4dd3-aa18-4933af8e60c3",
+      "name": "Bills: Make ERP billing",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        4000,
+        1824
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Settings').first().json.base }}/out_erp_billing_{{ $('Bills: Calculate bills').first().json.stamp }}.xlsx",
+        "options": {}
+      },
+      "id": "0d6e8ac2-2f7d-4ce4-84be-8bf0d8c15244",
+      "name": "Bills: Save ERP billing",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        4224,
+        1824
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('Bills: Calculate bills').first().json.exceptions.map(r => ({ json: r }));"
+      },
+      "id": "b015fe09-66e5-484b-a696-422949ec4872",
+      "name": "Bills: List billing exceptions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4448,
+        1824
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "id": "30f5b99d-9b2c-4935-bb45-ba4480f82663",
+      "name": "Bills: Make billing exceptions",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        4672,
+        1824
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Settings').first().json.base }}/out_billing_exceptions_{{ $('Bills: Calculate bills').first().json.stamp }}.xlsx",
+        "options": {}
+      },
+      "id": "93052175-b990-48b4-8079-2487b8dfa57d",
+      "name": "Bills: Save billing exceptions",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        4880,
+        1824
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { text: $('Bills: Calculate bills').first().json.html } }];"
+      },
+      "id": "2603435e-263c-4878-a649-18d74211db43",
+      "name": "Bills: Pick printable bills",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5184,
+        1856
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "toText",
+        "sourceProperty": "text",
+        "options": {}
+      },
+      "id": "96ef1f82-7de5-4e54-9aa5-b0644075dbd9",
+      "name": "Bills: Make printable bills",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        5456,
+        1856
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Settings').first().json.base }}/out_bills_{{ $('Bills: Calculate bills').first().json.stamp }}.html",
+        "options": {}
+      },
+      "id": "d7f5ab03-271a-4a54-b540-8672ef25a662",
+      "name": "Bills: Save printable bills",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        5680,
+        1856
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { text: $('Bills: Calculate bills').first().json.totals } }];"
+      },
+      "id": "16e44a1f-8cca-4ed9-a766-9a4b2359c628",
+      "name": "Bills: Pick control totals",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5936,
+        1856
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "toText",
+        "sourceProperty": "text",
+        "options": {}
+      },
+      "id": "4f8150f0-692e-4336-b4e5-170e38e551e7",
+      "name": "Bills: Make control totals",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        6192,
+        1856
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Settings').first().json.base }}/out_billing_totals_{{ $('Bills: Calculate bills').first().json.stamp }}.csv",
+        "options": {}
+      },
+      "id": "57975507-0c41-4f6d-9275-33b743245634",
+      "name": "Bills: Save control totals",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        6416,
+        1856
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Match payments\nBank statements go in data/statements, named bank_startdate_to_enddate (zenith, access or eco, as csv or xlsx), with the columns date, narration, credit, debit, reference. Each credit is matched to a student in four tiers. Lines already imported are never added twice, and a wrongly named file is rejected with one alert email. Matches are saved in work_matches.xlsx. The id_pattern in Settings must fit the student IDs.",
+        "height": 250,
+        "width": 900,
+        "color": 7
+      },
+      "id": "a2b01f14-f5a4-41fd-a4eb-ca0d2f12b7b3",
+      "name": "Match: Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1104,
+        2528
+      ]
+    },
+    {
+      "parameters": {
+        "fileSelector": "={{ $('Settings').first().json.base }}/data/students.xlsx",
+        "options": {}
+      },
+      "id": "ee67423e-06e1-40f7-8da5-ecbef7b53551",
+      "name": "Match: Open students",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1152,
+        2928
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "id": "b9aa66bf-6820-4ada-a8f1-998c87b6255b",
+      "name": "Match: Rows students",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        1360,
+        2928
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "fileSelector": "={{ $('Settings').first().json.base }}/work_bill_register.xlsx",
+        "options": {}
+      },
+      "id": "eaf7d8cb-9d05-4ddb-91e7-7c9fd3681391",
+      "name": "Match: Open bills",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1584,
+        2928
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "id": "3592b892-1e23-44ca-93c8-9e6d44e39e12",
+      "name": "Match: Rows bills",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        1808,
+        2928
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "fileSelector": "={{ $('Settings').first().json.base }}/work_receipts.xlsx",
+        "options": {}
+      },
+      "id": "29e79c5c-c08d-4a81-88ae-9ddcda285987",
+      "name": "Match: Open receipts",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        2032,
+        2928
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "id": "1e90d9c9-b450-4f34-8f85-034e150003cc",
+      "name": "Match: Rows receipts",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        2240,
+        2928
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "fileSelector": "={{ $('Settings').first().json.base }}/work_matches.xlsx",
+        "options": {}
+      },
+      "id": "0ec8c819-8131-4575-8733-449f43b81ecd",
+      "name": "Match: Open matches",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        2464,
+        2928
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "id": "60ef1650-c07b-49d3-9630-656508ce6661",
+      "name": "Match: Rows matches",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        2688,
+        2928
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// shared helpers\nconst S = $('Settings').first().json;\nconst rows = n => $(n).all().map(i => i.json).filter(r => Object.keys(r).length && !r.error);\nconst txt = v => String(v ?? '').trim();\nconst money = v => { const n = Number(String(v ?? '').replace(/[^0-9.\\-]/g, '')); return Math.round((n || 0) * 100) / 100; };\nconst sum = (a, f) => Math.round(a.reduce((t, x) => t + money(f(x)), 0) * 100) / 100;\nconst day = v => {\n  if (typeof v === 'number') return new Date(Math.round((v - 25569) * 86400000)).toISOString().slice(0, 10);\n  const s = txt(v); let m;\n  if ((m = s.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})/))) return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;\n  if ((m = s.match(/^(\\d{1,2})[\\/\\-](\\d{1,2})[\\/\\-](\\d{4})/))) return `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;\n  const M = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');\n  if ((m = s.match(/^(\\d{1,2})[ \\-]([A-Za-z]{3})[A-Za-z]*[ \\-](\\d{2,4})/)) && M.includes(m[2].toLowerCase()))\n    return `${m[3].length === 2 ? '20' + m[3] : m[3]}-${String(M.indexOf(m[2].toLowerCase()) + 1).padStart(2,'0')}-${m[1].padStart(2,'0')}`;\n  throw new Error(`Date not understood: \"${s}\". Use DD/MM/YYYY.`);\n};\nconst esc = v => txt(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');\nconst naira = v => 'NGN ' + money(v).toLocaleString('en-NG', { minimumFractionDigits: 2 });\nconst stamp = $now.toFormat('yyyyLLdd_HHmmss');\nconst today = $now.toFormat('yyyy-LL-dd');\nconst page = body => `<!doctype html><meta charset=\"utf-8\"><style>body{font:13px Arial,sans-serif}section{page-break-after:always;padding:24px;max-width:700px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #999;padding:5px;text-align:left}</style>${body}`;\n\nconst students = rows('Match: Rows students'), bills = rows('Match: Rows bills'), receipts = rows('Match: Rows receipts'), old = rows('Match: Rows matches');\nconst norm = s => txt(s).toUpperCase().replace(/[^A-Z0-9]/g, '');\nconst byId = Object.fromEntries(students.map(s => [norm(s.student_id), s]));\nconst billed = id => sum(bills.filter(b => norm(b.student_id) === norm(id)), b => b.amount_billed);\nconst paid = id => sum(receipts.filter(r => norm(r.student_id) === norm(id) && txt(r.status) !== 'reversed'), r => r.amount);\n// money already matched to this student but not yet receipted\nconst receipted = new Set(receipts.map(r => txt(r.line_id)));\nconst waiting = id => sum([...old, ...added].filter(r => norm(r.student_id) === norm(id) && !receipted.has(txt(r.line_id)) && txt(r.decision) !== 'reject'), r => r.amount);\nconst words = s => txt(s).toUpperCase().replace(/[^A-Z ]/g, ' ').split(/\\s+/).filter(w => w.length > 1);\n\n// TODO(you): the school's instalment policy. Return true when this amount is one the school expects\n// from this student. balance = what is still owed, total = everything billed.\n// It starts strict: only the exact balance counts, so part payments go to a person.\nfunction amountFits(amount, balance, total) {\n  return amount === balance;\n}\n\n// similarity of one name word against narration words, allowing a cut off ending\nconst wordHit = (w, ns) => ns.some(n => n === w) ? 1 : ns.some(n => n.length >= 4 && w.startsWith(n)) ? 0.7 : 0;\n\nconst logged = rows('Match: Rows statement log');\nconst lines = { zenith: [], access: [], eco: [] };\nconst filelog = [];\nconst logday = new Date().toISOString().slice(0, 10);\nfor (const f of $input.all().map(i => i.json).filter(x => x._file)) {\n  if (f.status === 'known') continue;\n  if (f.status === 'processed') lines[f.bank].push(...f.rows);\n  filelog.push({ file_name: f._file, bank: f.bank, status: f.status, problem: f.problem, rows: f.rows.length, processed_on: logday });\n}\nconst filelog_all = [...logged, ...filelog];\nconst rejected = filelog.filter(f => f.status === 'rejected');\nconst added = [];\nconst known = new Set(old.map(r => txt(r.line_id)));\nconst count = {};\nfor (const [bank, code] of [['zenith','0001'], ['access','0002'], ['eco','0003']]) {\n  for (const l of lines[bank]) {\n    const credit = money(l.credit);\n    if (credit <= 0) continue;\n    const date = day(l.date), narration = txt(l.narration), reference = txt(l.reference);\n    const key = [code, date, reference, credit, norm(narration)].join('|');\n    count[key] = (count[key] || 0) + 1;\n    const line_id = `${key}|${count[key]}`;\n    if (known.has(line_id)) continue;\n\n    const found = [...new Set((narration.match(new RegExp(S.id_pattern, 'gi')) || []).map(norm))].filter(i => byId[i]);\n    const ns = words(narration);\n    const scored = students.map(s => { const w = words(s.name); return { s, score: w.length ? w.reduce((t, x) => t + wordHit(x, ns), 0) / w.length : 0 }; })\n      .filter(c => c.score >= 0.5).sort((a, b) => b.score - a.score);\n    let tier = 4, student_id = '', reason = 'Nothing credible found', decision = '';\n    if (found.length === 1) {\n      const s = byId[found[0]]; student_id = s.student_id;\n      const bal = billed(student_id) - paid(student_id) - waiting(student_id);\n      if (amountFits(credit, bal, billed(student_id))) { tier = 1; reason = 'ID in narration and amount fits'; decision = 'approve'; }\n      else { tier = 2; reason = `ID in narration, amount differs from balance ${bal}`; }\n    } else if (found.length > 1) {\n      tier = 3; reason = `Several IDs: ${found.map(i => byId[i].student_id).join(', ')}. Split as ID:amount;ID:amount`;\n    } else if (scored.length) {\n      const full = scored.filter(c => c.score === 1);\n      if (full.length === 1 && words(full[0].s.name).length > 1) {\n        student_id = full[0].s.student_id;\n        const fits = amountFits(credit, billed(student_id) - paid(student_id) - waiting(student_id), billed(student_id));\n        tier = fits ? 2 : 3; reason = fits ? 'Full name and amount fits' : 'Full name, amount differs';\n      } else {\n        tier = 3; reason = 'Similar names, choose one';\n      }\n    }\n    const flags = [];\n    if (/REVERS|RVSL|REFUND/i.test(narration)) flags.push('possible reversal');\n    const twin = [...old, ...added].some(r => student_id && txt(r.student_id) === txt(student_id) && money(r.amount) === credit && Math.abs(new Date(day(r.date)) - new Date(date)) <= 3 * 86400000);\n    if (twin) flags.push('possible duplicate payment');\n    if (flags.length) decision = '';\n    added.push({ line_id, bank, bank_code: code, date, narration, reference, amount: credit, tier, student_id,\n      candidates: scored.slice(0, 3).map(c => `${c.s.student_id} ${c.s.name} (${c.s.class}) ${Math.round(c.score * 100)}%`).join(' | '),\n      reason, flags: flags.join('; '), decision, approved_by: '', status: tier === 4 ? 'suspense' : 'review' });\n  }\n}\nconst all = [...old, ...added];\nif (!all.length) return [{ json: { skip: true, note: 'No credit lines in the statements yet.', filelog, filelog_all, rejected } }];\nconst n = t => added.filter(r => r.tier === t).length;\nreturn [{ json: { stamp, filelog, filelog_all, rejected, new_count: added.length, all, summary: `item,value\\nnew credits,${added.length}\\ntier 1,${n(1)}\\ntier 2,${n(2)}\\ntier 3,${n(3)}\\nsuspense,${n(4)}\\nnew value,${sum(added, r => r.amount)}\\n` } }];\n"
+      },
+      "id": "0405cf76-3838-48e4-87b9-d7cd3d9874aa",
+      "name": "Match: Match credits",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4096,
+        2912
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('Match: Match credits').first().json.all.map(r => ({ json: r }));"
+      },
+      "id": "4a76c2d5-6435-401c-a644-423c0286ea39",
+      "name": "Match: List matches",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4944,
+        3072
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "id": "58524b66-de10-4e49-8e4f-e6211423f95c",
+      "name": "Match: Make matches",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        5168,
+        3072
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Settings').first().json.base }}/work_matches.xlsx",
+        "options": {}
+      },
+      "id": "bff947df-83b7-4c82-82c5-d2007970109b",
+      "name": "Match: Save matches",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        5376,
+        3072
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { text: $('Match: Match credits').first().json.summary } }];"
+      },
+      "id": "43c5877e-8cec-4a56-bd76-78ed7f47577b",
+      "name": "Match: Pick match summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5888,
+        2928
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "toText",
+        "sourceProperty": "text",
+        "options": {}
+      },
+      "id": "9ad94532-0cf2-4dda-897b-ebe91242aa4f",
+      "name": "Match: Make match summary",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        6112,
+        2928
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Settings').first().json.base }}/out_match_summary_{{ $('Match: Match credits').first().json.stamp }}.csv",
+        "options": {}
+      },
+      "id": "8022ff02-a086-4f4c-8920-661ede0fc758",
+      "name": "Match: Save match summary",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        6336,
+        2928
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Receipts\nBefore clicking the approval button in the email, I open work_matches.xlsx, set decision to approve or reject, correct the student_id if needed and type my name in approved_by. Only rows with both are receipted. I close the file first. It writes the receipt register, the printable receipts and the ERP posting file. I never run two copies at once.",
+        "height": 250,
+        "width": 900,
+        "color": 7
+      },
+      "id": "6e6ec502-589a-4693-9e13-b6a83914c30c",
+      "name": "Receipts: Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1104,
+        3664
+      ]
+    },
+    {
+      "parameters": {
+        "fileSelector": "={{ $('Settings').first().json.base }}/data/students.xlsx",
+        "options": {}
+      },
+      "id": "7ea519af-9f2c-4e17-96a9-d7d7a3867582",
+      "name": "Receipts: Open students",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1152,
+        4032
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "id": "f99209df-8480-4f00-adbd-a41547fb6f35",
+      "name": "Receipts: Rows students",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        1360,
+        4032
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "fileSelector": "={{ $('Settings').first().json.base }}/work_bill_register.xlsx",
+        "options": {}
+      },
+      "id": "48b34553-c185-4363-84c5-66f24a93962b",
+      "name": "Receipts: Open bills",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1584,
+        4032
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "id": "8fb9148d-ab23-4227-88ad-8076dbe043f0",
+      "name": "Receipts: Rows bills",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        1808,
+        4032
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "fileSelector": "={{ $('Settings').first().json.base }}/work_matches.xlsx",
+        "options": {}
+      },
+      "id": "9ffb1783-9980-44c3-aa8b-9e20065b9357",
+      "name": "Receipts: Open matches",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        2032,
+        4032
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "id": "0fdebd14-b2c2-4f02-89c9-1e49b5e00bbc",
+      "name": "Receipts: Rows matches",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        2240,
+        4032
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "fileSelector": "={{ $('Settings').first().json.base }}/work_receipts.xlsx",
+        "options": {}
+      },
+      "id": "cf4b28dd-4592-4378-859b-fba425afc16c",
+      "name": "Receipts: Open receipts",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        2464,
+        4032
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "id": "c9b0ec7b-c8f6-43bf-80ca-6dc3a34caa57",
+      "name": "Receipts: Rows receipts",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        2688,
+        4032
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// shared helpers\nconst S = $('Settings').first().json;\nconst rows = n => $(n).all().map(i => i.json).filter(r => Object.keys(r).length && !r.error);\nconst txt = v => String(v ?? '').trim();\nconst money = v => { const n = Number(String(v ?? '').replace(/[^0-9.\\-]/g, '')); return Math.round((n || 0) * 100) / 100; };\nconst sum = (a, f) => Math.round(a.reduce((t, x) => t + money(f(x)), 0) * 100) / 100;\nconst day = v => {\n  if (typeof v === 'number') return new Date(Math.round((v - 25569) * 86400000)).toISOString().slice(0, 10);\n  const s = txt(v); let m;\n  if ((m = s.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})/))) return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;\n  if ((m = s.match(/^(\\d{1,2})[\\/\\-](\\d{1,2})[\\/\\-](\\d{4})/))) return `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;\n  const M = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');\n  if ((m = s.match(/^(\\d{1,2})[ \\-]([A-Za-z]{3})[A-Za-z]*[ \\-](\\d{2,4})/)) && M.includes(m[2].toLowerCase()))\n    return `${m[3].length === 2 ? '20' + m[3] : m[3]}-${String(M.indexOf(m[2].toLowerCase()) + 1).padStart(2,'0')}-${m[1].padStart(2,'0')}`;\n  throw new Error(`Date not understood: \"${s}\". Use DD/MM/YYYY.`);\n};\nconst esc = v => txt(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');\nconst naira = v => 'NGN ' + money(v).toLocaleString('en-NG', { minimumFractionDigits: 2 });\nconst stamp = $now.toFormat('yyyyLLdd_HHmmss');\nconst today = $now.toFormat('yyyy-LL-dd');\nconst page = body => `<!doctype html><meta charset=\"utf-8\"><style>body{font:13px Arial,sans-serif}section{page-break-after:always;padding:24px;max-width:700px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #999;padding:5px;text-align:left}</style>${body}`;\n\nconst students = rows('Receipts: Rows students'), bills = rows('Receipts: Rows bills'), matches = rows('Receipts: Rows matches'), register = rows('Receipts: Rows receipts');\nconst byId = Object.fromEntries(students.map(s => [txt(s.student_id), s]));\n// the running series must be 1,2,3 with no gap and no repeat before anything new is issued\nconst nums = register.map(r => Number(txt(r.receipt_number).split('/')[0])).sort((a, b) => a - b);\nnums.forEach((n, i) => { if (n !== i + 1) throw new Error(`Receipt register is broken near number ${i + 1}: gap or duplicate. Nothing was issued.`); });\nconst done = new Set(register.map(r => txt(r.line_id)));\nconst fresh = [], problems = [], pages = [];\nconst todo = matches.filter(m => txt(m.decision).toLowerCase() === 'approve' && txt(m.approved_by) && !done.has(txt(m.line_id)))\n  .sort((a, b) => (day(a.date) + txt(a.line_id)).localeCompare(day(b.date) + txt(b.line_id)));\nlet next = nums.length;\nfor (const m of todo) {\n  const raw = txt(m.student_id), amount = money(m.amount);\n  const parts = raw.includes(':') ? raw.split(';').filter(Boolean).map(p => { const [id, a] = p.split(':'); return { id: txt(id), amount: money(a) }; }) : [{ id: raw, amount }];\n  const bad = parts.find(p => !byId[p.id] || p.amount <= 0);\n  if (bad) { problems.push({ line_id: m.line_id, problem: `Unknown student or bad amount: \"${raw}\"` }); continue; }\n  if (Math.abs(sum(parts, p => p.amount) - amount) > 0.001) { problems.push({ line_id: m.line_id, problem: 'Split does not add up to the credit' }); continue; }\n  for (const p of parts) {\n    const s = byId[p.id];\n    const code = txt(m.bank_code).padStart(4, '0');\n    const receipt_number = `${String(++next).padStart(6, '0')}/${code}`;\n    const balance = sum(bills.filter(b => txt(b.student_id) === p.id), b => b.amount_billed)\n      - sum([...register, ...fresh].filter(r => txt(r.student_id) === p.id && txt(r.status) !== 'reversed'), r => r.amount) - p.amount;\n    fresh.push({ receipt_number, bank_code: code, bank: m.bank, student_id: p.id, name: s.name, class: s.class, amount: p.amount,\n      payment_date: day(m.date), issued_on: today, confirmed_by: txt(m.approved_by), balance_after: Math.round(balance * 100) / 100,\n      line_id: m.line_id, status: 'issued', erp_doc_number: '' });\n    pages.push(`<section><h2>${esc(S.school_name)}</h2><h3>Receipt ${receipt_number}</h3><table><tr><td>Student</td><td>${esc(s.name)} (${esc(p.id)})</td></tr><tr><td>Class</td><td>${esc(s.class)}</td></tr><tr><td>Amount received</td><td>${naira(p.amount)}</td></tr><tr><td>Payment date</td><td>${day(m.date)}</td></tr><tr><td>Paid into</td><td>${esc(m.bank)}</td></tr><tr><td>${balance < 0 ? 'Credit balance' : 'Balance after payment'}</td><td>${naira(Math.abs(balance))}</td></tr><tr><td>Confirmed by</td><td>${esc(m.approved_by)}</td></tr></table><p>Signature: ______________________</p></section>`);\n  }\n}\nif (!fresh.length && problems.length) throw new Error(`No receipt issued. ${problems.map(p => p.problem).join(' / ')}`);\nif (!fresh.length) return [{ json: { skip: true, note: 'Nothing to receipt: no approved lines yet.' } }];\n// TODO(ERP template): rename these columns to match the school's ERP posting upload exactly\nconst erp = fresh.map(r => ({ ManualNumber: r.receipt_number, StudentID: r.student_id, Amount: r.amount, Date: r.payment_date, BankCode: r.bank_code }));\nconst totals = `item,value\\nreceipts,${fresh.length}\\nfirst,${fresh[0].receipt_number}\\nlast,${fresh[fresh.length-1].receipt_number}\\ntotal,${sum(fresh, r => r.amount)}\\n` + ['0001','0002','0003'].map(c => `bank ${c},${sum(fresh.filter(r => r.bank_code === c), r => r.amount)}`).join('\\n') + '\\n';\nreturn [{ json: { stamp, register: [...register, ...fresh], erp, totals, html: page(pages.join('')),\n  problems: problems.length ? problems : [{ line_id: '', problem: 'No problems' }] } }];\n"
+      },
+      "id": "ddf5dff2-62fa-46b8-b281-8589c7b36f59",
+      "name": "Receipts: Issue receipts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2912,
+        4032
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('Receipts: Issue receipts').first().json.register.map(r => ({ json: r }));"
+      },
+      "id": "33356912-9f29-4642-9e22-373233f9617a",
+      "name": "Receipts: List receipt register",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3120,
+        4032
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "id": "b54bc799-c531-4a6c-8927-0645306cf7d2",
+      "name": "Receipts: Make receipt register",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        3344,
+        4032
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Settings').first().json.base }}/work_receipts.xlsx",
+        "options": {}
+      },
+      "id": "ccb5078f-aa52-40b8-a85e-09459c9ee680",
+      "name": "Receipts: Save receipt register",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        3568,
+        4032
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('Receipts: Issue receipts').first().json.erp.map(r => ({ json: r }));"
+      },
+      "id": "18f1ca63-750a-4b50-8937-66dfee86c68d",
+      "name": "Receipts: List ERP posting",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3792,
+        4032
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "id": "6ceadb68-2390-4ab7-ac45-cea6a6c0d61a",
+      "name": "Receipts: Make ERP posting",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        4000,
+        4032
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Settings').first().json.base }}/out_erp_posting_{{ $('Receipts: Issue receipts').first().json.stamp }}.xlsx",
+        "options": {}
+      },
+      "id": "e4153839-5d54-45d7-ac33-a14538982eca",
+      "name": "Receipts: Save ERP posting",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        4224,
+        4032
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { text: $('Receipts: Issue receipts').first().json.html } }];"
+      },
+      "id": "396692a8-2455-41b6-b49a-4e977a81f96a",
+      "name": "Receipts: Pick printable receipts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4576,
+        4032
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "toText",
+        "sourceProperty": "text",
+        "options": {}
+      },
+      "id": "41b0610f-9190-487a-8942-57d1127ee133",
+      "name": "Receipts: Make printable receipts",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        4800,
+        4032
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Settings').first().json.base }}/out_receipts_{{ $('Receipts: Issue receipts').first().json.stamp }}.html",
+        "options": {}
+      },
+      "id": "f30eb3c5-8375-4305-a3e8-06feafc9340c",
+      "name": "Receipts: Save printable receipts",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        5008,
+        4032
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { text: $('Receipts: Issue receipts').first().json.totals } }];"
+      },
+      "id": "9ebc24c6-65a5-4c21-952e-339139303885",
+      "name": "Receipts: Pick posting totals",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5264,
+        4048
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "toText",
+        "sourceProperty": "text",
+        "options": {}
+      },
+      "id": "6e362c68-07ea-4c09-a192-3e709df76970",
+      "name": "Receipts: Make posting totals",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        5520,
+        4032
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Settings').first().json.base }}/out_posting_totals_{{ $('Receipts: Issue receipts').first().json.stamp }}.csv",
+        "options": {}
+      },
+      "id": "d22b2d2a-6440-4817-9302-b50839ad038b",
+      "name": "Receipts: Save posting totals",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        5744,
+        4032
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('Receipts: Issue receipts').first().json.problems.map(r => ({ json: r }));"
+      },
+      "id": "683a5b1b-214f-4c04-ad64-d6ce61c7b039",
+      "name": "Receipts: List receipt problems",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5952,
+        4032
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "id": "01dffb2a-d98c-4d47-8cd9-95fb8ec91f45",
+      "name": "Receipts: Make receipt problems",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        6176,
+        4032
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Settings').first().json.base }}/out_receipt_problems_{{ $('Receipts: Issue receipts').first().json.stamp }}.xlsx",
+        "options": {}
+      },
+      "id": "007c153c-a2b8-4c18-8b8c-19febbd750f0",
+      "name": "Receipts: Save receipt problems",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        6400,
+        4032
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Reconcile and receivables\nI export the ERP ledger to data/erp_ledger.xlsx with the columns manual_number, student_id, amount, date. It checks bank credit to receipt to ERP, lists every difference and ages what is still owed, with payments covering the oldest bill first. It runs by hand, or on the weekly schedule once the workflow is active.",
+        "height": 250,
+        "width": 900,
+        "color": 7
+      },
+      "id": "fbe03377-e00f-450f-a12c-e6d6c00dbab7",
+      "name": "Reconcile: Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1104,
+        4752
+      ]
+    },
+    {
+      "parameters": {
+        "fileSelector": "={{ $('Settings').first().json.base }}/work_bill_register.xlsx",
+        "options": {}
+      },
+      "id": "8665de08-8cad-42af-a239-7f2754a6378b",
+      "name": "Reconcile: Open bills",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1152,
+        5136
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "id": "d9284ea1-2e45-4949-8ba2-9949e1f3cd79",
+      "name": "Reconcile: Rows bills",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        1360,
+        5136
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "fileSelector": "={{ $('Settings').first().json.base }}/work_matches.xlsx",
+        "options": {}
+      },
+      "id": "b6c4a796-111e-4796-9d24-75d73e64a56b",
+      "name": "Reconcile: Open matches",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1584,
+        5136
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "id": "b54b9025-bc6a-43e3-aa64-31e92e3c6ee5",
+      "name": "Reconcile: Rows matches",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        1808,
+        5136
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "fileSelector": "={{ $('Settings').first().json.base }}/work_receipts.xlsx",
+        "options": {}
+      },
+      "id": "c0a04f26-7e29-45bd-8c10-09178b356467",
+      "name": "Reconcile: Open receipts",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        2032,
+        5136
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "id": "9de5fbf0-b068-401d-9e0e-e0ac42f7875c",
+      "name": "Reconcile: Rows receipts",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        2240,
+        5136
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "fileSelector": "={{ $('Settings').first().json.base }}/data/erp_ledger.xlsx",
+        "options": {}
+      },
+      "id": "d0c2d1d9-e84e-4a94-bcd1-ab0392d5d200",
+      "name": "Reconcile: Open ledger",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        2464,
+        5136
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "id": "4e032e72-4480-4941-8a9d-bec4bbe2b40b",
+      "name": "Reconcile: Rows ledger",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        2688,
+        5136
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// shared helpers\nconst S = $('Settings').first().json;\nconst rows = n => $(n).all().map(i => i.json).filter(r => Object.keys(r).length && !r.error);\nconst txt = v => String(v ?? '').trim();\nconst money = v => { const n = Number(String(v ?? '').replace(/[^0-9.\\-]/g, '')); return Math.round((n || 0) * 100) / 100; };\nconst sum = (a, f) => Math.round(a.reduce((t, x) => t + money(f(x)), 0) * 100) / 100;\nconst day = v => {\n  if (typeof v === 'number') return new Date(Math.round((v - 25569) * 86400000)).toISOString().slice(0, 10);\n  const s = txt(v); let m;\n  if ((m = s.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})/))) return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;\n  if ((m = s.match(/^(\\d{1,2})[\\/\\-](\\d{1,2})[\\/\\-](\\d{4})/))) return `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;\n  const M = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');\n  if ((m = s.match(/^(\\d{1,2})[ \\-]([A-Za-z]{3})[A-Za-z]*[ \\-](\\d{2,4})/)) && M.includes(m[2].toLowerCase()))\n    return `${m[3].length === 2 ? '20' + m[3] : m[3]}-${String(M.indexOf(m[2].toLowerCase()) + 1).padStart(2,'0')}-${m[1].padStart(2,'0')}`;\n  throw new Error(`Date not understood: \"${s}\". Use DD/MM/YYYY.`);\n};\nconst esc = v => txt(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');\nconst naira = v => 'NGN ' + money(v).toLocaleString('en-NG', { minimumFractionDigits: 2 });\nconst stamp = $now.toFormat('yyyyLLdd_HHmmss');\nconst today = $now.toFormat('yyyy-LL-dd');\nconst page = body => `<!doctype html><meta charset=\"utf-8\"><style>body{font:13px Arial,sans-serif}section{page-break-after:always;padding:24px;max-width:700px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #999;padding:5px;text-align:left}</style>${body}`;\n\nconst bills = rows('Reconcile: Rows bills'), matches = rows('Reconcile: Rows matches'), receipts = rows('Reconcile: Rows receipts').filter(r => txt(r.status) !== 'reversed'), ledger = rows('Reconcile: Rows ledger');\nconst diffs = [];\nconst add = (type, item, amount, reason) => diffs.push({ type, item, amount, likely_reason: reason });\nfor (const m of matches) {\n  const got = sum(receipts.filter(r => txt(r.line_id) === txt(m.line_id)), r => r.amount);\n  if (Math.abs(got - money(m.amount)) < 0.001) continue;\n  add('Bank credit not fully receipted', `${m.bank} ${day(m.date)} ${txt(m.narration)}`, money(m.amount) - got,\n    got ? 'Part receipted or a reversal' : txt(m.status) === 'suspense' ? 'In suspense' : txt(m.decision) === 'reject' ? 'Rejected by reviewer' : 'Waiting for review');\n}\nconst lineIds = new Set(matches.map(m => txt(m.line_id)));\nfor (const r of receipts) {\n  if (!lineIds.has(txt(r.line_id))) add('Receipt with no bank line', r.receipt_number, money(r.amount), 'Matches file edited or line removed');\n  const e = ledger.filter(l => txt(l.manual_number) === txt(r.receipt_number));\n  if (!e.length) { add('Receipt not in ERP', r.receipt_number, money(r.amount), 'Posting file not uploaded or row rejected'); continue; }\n  if (e.length > 1) add('Posted more than once', r.receipt_number, money(r.amount), 'Duplicate upload');\n  if (txt(e[0].student_id) !== txt(r.student_id)) add('Wrong student in ERP', r.receipt_number, money(r.amount), `ERP has ${e[0].student_id}, receipt has ${r.student_id}`);\n  if (Math.abs(money(e[0].amount) - money(r.amount)) > 0.001) add('Wrong amount in ERP', r.receipt_number, money(e[0].amount) - money(r.amount), `ERP ${e[0].amount}, receipt ${r.amount}`);\n  if (day(e[0].date) !== day(r.payment_date)) add('Wrong date in ERP', r.receipt_number, money(r.amount), `ERP ${day(e[0].date)}, bank ${day(r.payment_date)}`);\n}\nconst nos = new Set(receipts.map(r => txt(r.receipt_number)));\nledger.filter(l => !nos.has(txt(l.manual_number))).forEach(l => add('ERP entry with no receipt', txt(l.manual_number), money(l.amount), 'Keyed by hand or reversed receipt'));\n\nconst ageing = [];\nfor (const id of [...new Set(bills.map(b => txt(b.student_id)))]) {\n  const mine = bills.filter(b => txt(b.student_id) === id).sort((a, b) => day(a.due_date).localeCompare(day(b.due_date)));\n  let money_in = sum(receipts.filter(r => txt(r.student_id) === id), r => r.amount);\n  const row = { student_id: id, name: mine[mine.length-1].name, class: mine[mine.length-1].class, not_due: 0, days_1_30: 0, days_31_60: 0, days_61_90: 0, over_90: 0, total_owed: 0, credit: 0 };\n  for (const b of mine) {\n    const used = Math.min(money_in, money(b.amount_billed)); money_in -= used;\n    const owed = money(b.amount_billed) - used; if (owed <= 0) continue;\n    const late = Math.floor((new Date(today) - new Date(day(b.due_date))) / 86400000);\n    const k = late <= 0 ? 'not_due' : late <= 30 ? 'days_1_30' : late <= 60 ? 'days_31_60' : late <= 90 ? 'days_61_90' : 'over_90';\n    row[k] += owed; row.total_owed += owed;\n  }\n  row.credit = Math.round(money_in * 100) / 100;\n  if (row.total_owed > 0 || row.credit > 0) ageing.push(row);\n}\nageing.sort((a, b) => b.total_owed - a.total_owed);\nreturn [{ json: { stamp,\n  diffs: diffs.length ? diffs : [{ type: 'No differences', item: '', amount: 0, likely_reason: '' }],\n  ageing: ageing.length ? ageing : [{ student_id: '', name: 'Nothing outstanding', class: '', not_due: 0, days_1_30: 0, days_31_60: 0, days_61_90: 0, over_90: 0, total_owed: 0, credit: 0 }] } }];\n"
+      },
+      "id": "c31472d2-3ba9-4566-a9af-4cdf70b879c9",
+      "name": "Reconcile: Compare and age",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2912,
+        5136
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('Reconcile: Compare and age').first().json.diffs.map(r => ({ json: r }));"
+      },
+      "id": "ee414394-f3ab-46da-9775-8f2dad1dfa1a",
+      "name": "Reconcile: List differences",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3120,
+        5136
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "id": "b80c7e14-1a9c-47ff-af79-04b894809910",
+      "name": "Reconcile: Make differences",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        3344,
+        5136
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Settings').first().json.base }}/out_reconciliation_{{ $('Reconcile: Compare and age').first().json.stamp }}.xlsx",
+        "options": {}
+      },
+      "id": "f469bd6e-3cce-43fa-9888-c61d3ceab971",
+      "name": "Reconcile: Save differences",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        3568,
+        5136
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('Reconcile: Compare and age').first().json.ageing.map(r => ({ json: r }));"
+      },
+      "id": "cb97eb26-897d-479d-bf87-0f3daf7059cd",
+      "name": "Reconcile: List ageing",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3792,
+        5136
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "id": "0f85f828-e444-4637-927d-614ab9083a40",
+      "name": "Reconcile: Make ageing",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        4000,
+        5136
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Settings').first().json.base }}/out_ageing_{{ $('Reconcile: Compare and age').first().json.stamp }}.xlsx",
+        "options": {}
+      },
+      "id": "9ea9c91d-b19b-4c45-b802-88961575e4d8",
+      "name": "Reconcile: Save ageing",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        4224,
+        5136
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c803c0dd-c177-5fff-9591-44a132432cef",
+              "leftValue": "={{ $json.skip ? 'no' : 'yes' }}",
+              "rightValue": "yes",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f480356c-6ed9-4b37-9d22-8da87e2aa506",
+      "name": "Bills: Any new bills?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2976,
+        2128
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c202ca34-a628-5a87-96db-5db0cc810898",
+              "leftValue": "={{ $json.skip ? 'no' : 'yes' }}",
+              "rightValue": "yes",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "63fa8608-df4e-44e6-a52b-d1655cd42372",
+      "name": "Match: Any credits?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4336,
+        3232
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "69f34c89-6adf-5e6b-9e37-37f3cd48dc96",
+              "leftValue": "={{ $json.skip ? 'no' : 'yes' }}",
+              "rightValue": "yes",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "863039c3-29bd-4487-8155-e2d4b2233e4a",
+      "name": "Receipts: Any approved lines?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2928,
+        4384
+      ]
+    },
+    {
+      "parameters": {
+        "fileSelector": "={{ $('Settings').first().json.base }}/work_statement_log.xlsx",
+        "options": {}
+      },
+      "id": "7a68d0ca-929d-43d6-8035-db1a02ff8b20",
+      "name": "Match: Open statement log",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        2912,
+        3536
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "id": "221c99d5-3f22-4fcc-a1bf-b58d54c18628",
+      "name": "Match: Rows statement log",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        3120,
+        3536
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "fileSelector": "={{ $('Settings').first().json.base }}/data/statements/*",
+        "options": {}
+      },
+      "id": "40cffad9-c936-4441-ae5a-1bb5042f196f",
+      "name": "Match: Find statement files",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        3344,
+        3536
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const seen = new Set($('Match: Rows statement log').all().map(i => String(i.json.file_name ?? '').trim()).filter(Boolean));\nconst rx = /^(zenith|access|eco)_(\\d{4}-\\d{2}-\\d{2})_to_(\\d{4}-\\d{2}-\\d{2})\\.(csv|xlsx)$/i;\nconst out = [];\nfor (const it of $input.all()) {\n  const name = String(it.json.name ?? it.json.fileName ?? it.binary?.data?.fileName ?? '').trim();\n  if (!name || /^(~\\$|\\.)/.test(name)) continue;\n  const m = name.match(rx);\n  let status = 'new', problem = '', kind = m ? m[4].toLowerCase() : 'skip';\n  if (seen.has(name)) { status = 'known'; kind = 'skip'; }\n  else if (!m) { status = 'rejected'; problem = 'The name must look like zenith_2027-01-05_to_2027-01-31.csv: bank (zenith, access or eco), start date, end date as year-month-day, then csv or xlsx.'; }\n  else if (m[2] > m[3]) { status = 'rejected'; kind = 'skip'; problem = 'The start date is after the end date.'; }\n  out.push({ json: { file_name: name, file_id: it.json.id ?? '', bank: m ? m[1].toLowerCase() : '', kind, status, problem, from: m ? m[2] : '', to: m ? m[3] : '' }, binary: it.binary });\n}\nif (!out.length) out.push({ json: { kind: 'skip', status: 'none', file_name: '' } });\nreturn out;"
+      },
+      "id": "bcc77cc1-15dc-4b59-a163-d5b29dd5899b",
+      "name": "Match: Check file names",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3568,
+        3536
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "1ce70ef1-7512-449a-95ec-2a83b2662973",
+      "name": "Match: Loop over files",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        3792,
+        3536
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "9f4faef2-e1b8-528c-9618-d98892e4cda6",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "csv",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "csv"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "1f57757f-98b9-5b7f-a27b-90043d4f8a59",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "xlsx",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "xlsx"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "bfe1c57e-d753-415a-ba97-6d8333dec236",
+      "name": "Match: Which format",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        4032,
+        3536
+      ]
+    },
+    {
+      "parameters": {
+        "options": {
+          "enableBOM": true
+        }
+      },
+      "id": "e661691c-66d4-400b-8459-d7d5b9d9018c",
+      "name": "Match: Extract csv",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        4480,
+        3536
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "id": "a6ee1c2b-25da-4c7e-956d-46e55b3f1958",
+      "name": "Match: Extract xlsx",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        4928,
+        3584
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const f = $('Match: Loop over files').first().json;\nconst got = $input.all().map(i => i.json);\nconst failed = got.some(r => r && r.error);\nconst rows = f.kind === 'skip' ? [] : got.filter(r => r && !r.error && Object.keys(r).length);\nreturn [{ json: { _file: f.file_name, bank: f.bank, status: f.kind === 'skip' ? f.status : (failed ? 'rejected' : 'processed'),\n  problem: failed ? 'The file could not be read as ' + f.kind + '.' : (f.problem || ''), rows } }];"
+      },
+      "id": "a639a1b3-0fcd-40f2-96f5-9df1973d93bf",
+      "name": "Match: Tag rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5152,
+        3584
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $('Match: Match credits').first().json;\nreturn r.filelog.length ? r.filelog_all.map(x => ({ json: x })) : [];"
+      },
+      "id": "4655b404-533b-40cd-ac13-403665e4752c",
+      "name": "Match: List statement log",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4400,
+        2368
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "id": "302c115a-59ff-49db-bcfa-c3bf5f72a14b",
+      "name": "Match: Make statement log",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        4624,
+        2368
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Settings').first().json.base }}/work_statement_log.xlsx",
+        "options": {}
+      },
+      "id": "760b597c-d282-4df9-a31f-e7cd4231af46",
+      "name": "Match: Save statement log",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        4832,
+        2368
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "fa3d48db-0e2d-5a87-b40e-51e07977ee68",
+              "leftValue": "={{ ($json.rejected || []).length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "46288c0f-64e9-4967-a406-a91ccccbad62",
+      "name": "Match: Any rejected files?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4416,
+        2768
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Settings').first().json.alert_emails }}",
+        "subject": "={{ $('Settings').first().json.school_name }}: a statement file was rejected",
+        "emailType": "text",
+        "message": "={{ 'These statement files were not read. Rename or fix them and upload again under a new name:\\n\\n' + $json.rejected.map(r => r.file_name + ': ' + r.problem).join('\\n') }}",
+        "options": {}
+      },
+      "id": "6897ff53-875e-49e4-9a2e-f3cd6b8b8244",
+      "name": "Match: Tell staff about rejected files",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        4640,
+        2768
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "webhookId": "8fce9604-27d0-42d0-b39a-ab9a6b988f98",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "sendTo": "={{ $('Settings').first().json.approver_email }}",
+        "subject": "={{ $('Settings').first().json.school_name }}: approve matched payments",
+        "message": "={{ $('Match: Match credits').first().json.new_count }} new payment lines were matched. Open the matches file work_matches.xlsx, set decision to approve or reject on each line, correct the student_id if needed, and type your name in approved_by. Then click the button below. Only lines with both are receipted.",
+        "approvalOptions": {
+          "values": {
+            "approveLabel": "Issue receipts"
+          }
+        },
+        "options": {}
+      },
+      "id": "1e575d25-3b68-4df9-b042-3abe7a621065",
+      "name": "Match: Ask bursars to approve",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        6176,
+        3248
+      ],
+      "webhookId": "a1f2ec1a-c0bc-423c-a96a-02c40bc24884",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "62155c2f-eec8-531c-a16f-1053bd93b610",
+              "leftValue": "={{ Number($('Match: Match credits').first().json.new_count || 0) }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2f1aaf56-be75-4ffb-84d4-7d3dff97602c",
+      "name": "Match: Anything to review?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5760,
+        3264
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## How this runs\nIt starts by itself on the weekly schedule, then each stage hands over to the next: duplicates, bills, match, approval, receipts, reconcile. A stage with nothing to do moves on. Real faults (a changed bill amount, a broken receipt number series) stop the run and the error alert emails the bursar.\n\n**One person step:** the bursar or assistant bursar clicks Approve in the email after reviewing the matches.",
+        "height": 300,
+        "width": 700
+      },
+      "id": "3f3e19ab-9a52-46ab-b203-535857798bbe",
+      "name": "Start here",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -768,
+        240
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "48a5c949-11ee-4f73-bcf9-f347454f92d1",
+      "name": "Run by hand (testing)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        48,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      },
+      "id": "a24f76df-b825-41e4-92a6-8103f4721f66",
+      "name": "Every Monday 7am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        48,
+        656
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f0bdbf0c-5ec0-550c-a503-6721f0621c27",
+              "name": "base",
+              "type": "string",
+              "value": "/data/shared/school-billing"
+            },
+            {
+              "id": "3df6712b-2beb-521f-b8ca-c0bdd2e0b2f8",
+              "name": "school_name",
+              "type": "string",
+              "value": "Your School"
+            },
+            {
+              "id": "368902fa-ac9f-540d-a72f-f1d4f77d6edc",
+              "name": "id_pattern",
+              "type": "string",
+              "value": "STU[ \\-/]?\\d{4}"
+            },
+            {
+              "id": "9da2fbdc-5116-5905-85ad-c012c7674d20",
+              "name": "term",
+              "type": "string",
+              "value": "={{ (() => { const m = $now.month, y = $now.year, s = m >= 9 ? y : y - 1, t = m >= 9 ? 1 : (m <= 4 ? 2 : 3); return `${s}/${s + 1} Term ${t}`; })() }}"
+            },
+            {
+              "id": "d0a34f80-3c50-5534-af27-5a3bbd6e7888",
+              "name": "due_date",
+              "type": "string",
+              "value": "={{ $now.plus({ days: 14 }).toFormat('yyyy-MM-dd') }}"
+            },
+            {
+              "id": "fd49e63e-95d4-5c42-b3b5-333c3920fba2",
+              "name": "approver_email",
+              "type": "string",
+              "value": "approver@yourschool.example"
+            },
+            {
+              "id": "5ce09e44-0e24-548a-8381-9c83b45aa6ae",
+              "name": "alert_emails",
+              "type": "string",
+              "value": "bursar@yourschool.example,assistant.bursar@yourschool.example"
+            },
+            {
+              "id": "541b3ccf-3200-4a00-af26-d1a1ec695b7d",
+              "name": "",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2de3c12f-c1c9-40b9-a2ae-2a84f6d8d3c8",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        352,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Input: what is read\nstudents",
+        "height": 230,
+        "width": 430,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1104,
+        624
+      ],
+      "id": "2f40d242-4b5e-475b-88da-cbcfa80d704e",
+      "name": "Stage 1: input"
+    },
+    {
+      "parameters": {
+        "content": "## Check and calculate\nCompare names",
+        "height": 262,
+        "width": 210,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1568,
+        624
+      ],
+      "id": "13a06136-20f9-46f2-9a6d-a1520d1e774c",
+      "name": "Stage 2: logic"
+    },
+    {
+      "parameters": {
+        "content": "## Output: what is written or sent\npairs",
+        "height": 278,
+        "width": 650,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1824,
+        624
+      ],
+      "id": "41cc6833-2445-487e-b6ba-4680f256c68f",
+      "name": "Stage 3: output"
+    },
+    {
+      "parameters": {
+        "content": "## Input: what is read\nstudents, fees, discounts, register",
+        "height": 262,
+        "width": 1750,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1104,
+        1728
+      ],
+      "id": "4756da39-6572-4e6e-8b89-2113b9b5fa15",
+      "name": "Stage 4: input"
+    },
+    {
+      "parameters": {
+        "content": "## Check and calculate\nCalculate bills\nSkips students already billed. Stops with an error if an existing bill amount would change.",
+        "height": 230,
+        "width": 210,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2864,
+        1728
+      ],
+      "id": "b7c5ad76-23b0-46c3-ace4-4310ab342a42",
+      "name": "Stage 5: logic"
+    },
+    {
+      "parameters": {
+        "content": "## Output: what is written or sent\nregister, ERP billing, billing exceptions",
+        "height": 262,
+        "width": 1970,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3088,
+        1728
+      ],
+      "id": "c58aa61a-61c3-497e-94a3-913eede8ada5",
+      "name": "Stage 6: output"
+    },
+    {
+      "parameters": {
+        "content": "## Check and calculate\nprintable bills",
+        "height": 262,
+        "width": 242,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        5120,
+        1728
+      ],
+      "id": "a5c510ca-ffa4-46f8-973c-51b32965fd0d",
+      "name": "Stage 7: logic"
+    },
+    {
+      "parameters": {
+        "content": "## Output: what is written or sent\nprintable bills",
+        "height": 278,
+        "width": 430,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        5408,
+        1728
+      ],
+      "id": "5deb2bcb-4e25-4691-9a66-8124aa5373d2",
+      "name": "Stage 8: output"
+    },
+    {
+      "parameters": {
+        "content": "## Check and calculate\ncontrol totals",
+        "height": 262,
+        "width": 226,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        5888,
+        1728
+      ],
+      "id": "11120edc-f5ae-4df6-becb-0ccef5fc36e0",
+      "name": "Stage 9: logic"
+    },
+    {
+      "parameters": {
+        "content": "## Output: what is written or sent\ncontrol totals",
+        "height": 278,
+        "width": 446,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        6144,
+        1728
+      ],
+      "id": "3d93e104-d809-49e5-bc75-b7e413475f3a",
+      "name": "Stage 10: output"
+    },
+    {
+      "parameters": {
+        "content": "## Input: what is read\nstudents, bills, receipts, matches",
+        "height": 262,
+        "width": 1750,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1104,
+        2832
+      ],
+      "id": "0e451b02-51f8-4870-8091-0549f1088bf9",
+      "name": "Stage 11: input"
+    },
+    {
+      "parameters": {
+        "content": "## Check and calculate\nMatch credits",
+        "height": 262,
+        "width": 210,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4048,
+        2800
+      ],
+      "id": "a0b5933a-75a4-46b8-9b7d-fe224e05ad63",
+      "name": "Stage 12: logic"
+    },
+    {
+      "parameters": {
+        "content": "## Output: what is written or sent\nmatches",
+        "height": 262,
+        "width": 650,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4896,
+        2976
+      ],
+      "id": "6ba953b6-9ed1-4158-8a94-20e2f1ea4745",
+      "name": "Stage 13: output"
+    },
+    {
+      "parameters": {
+        "content": "## Check and calculate\nmatch summary",
+        "height": 278,
+        "width": 210,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        5856,
+        2832
+      ],
+      "id": "8e6baf4f-7b5d-40e0-a432-65c8bf42cc12",
+      "name": "Stage 14: logic"
+    },
+    {
+      "parameters": {
+        "content": "## Output: what is written or sent\nmatch summary",
+        "height": 278,
+        "width": 430,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        6064,
+        2832
+      ],
+      "id": "5a7f1e22-0dca-4fa8-b254-ca33135429e3",
+      "name": "Stage 15: output"
+    },
+    {
+      "parameters": {
+        "content": "## Input: what is read\nstudents, bills, matches, receipts",
+        "height": 294,
+        "width": 1750,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1104,
+        3936
+      ],
+      "id": "93994e2a-4703-497c-b809-6d3eeb7e4228",
+      "name": "Stage 16: input"
+    },
+    {
+      "parameters": {
+        "content": "## Check and calculate\nIssue receipts",
+        "height": 230,
+        "width": 210,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2864,
+        3936
+      ],
+      "id": "6214c4c6-ab45-4a2e-b2b0-47a16d86dc9d",
+      "name": "Stage 17: logic"
+    },
+    {
+      "parameters": {
+        "content": "## Output: what is written or sent\nreceipt register, ERP posting",
+        "height": 278,
+        "width": 1310,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3088,
+        3936
+      ],
+      "id": "cb9cbd26-13fe-422c-9710-1353b29038de",
+      "name": "Stage 18: output"
+    },
+    {
+      "parameters": {
+        "content": "## Check and calculate\nprintable receipts",
+        "height": 262,
+        "width": 210,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4528,
+        3936
+      ],
+      "id": "8b3baa94-9c53-4727-8bcf-29bbde3dbee5",
+      "name": "Stage 19: logic"
+    },
+    {
+      "parameters": {
+        "content": "## Output: what is written or sent\nprintable receipts",
+        "height": 278,
+        "width": 430,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4752,
+        3936
+      ],
+      "id": "5905ad4e-acc1-4833-96c6-c71e2e9c46ef",
+      "name": "Stage 20: output"
+    },
+    {
+      "parameters": {
+        "content": "## Check and calculate\nposting totals",
+        "height": 278,
+        "width": 226,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        5216,
+        3936
+      ],
+      "id": "7881b736-1296-4569-a69d-e5f1c1f847f4",
+      "name": "Stage 21: logic"
+    },
+    {
+      "parameters": {
+        "content": "## Output: what is written or sent\nposting totals, receipt problems",
+        "height": 278,
+        "width": 1090,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        5472,
+        3936
+      ],
+      "id": "2fbaec65-851d-45cd-b55b-06b501808915",
+      "name": "Stage 22: output"
+    },
+    {
+      "parameters": {
+        "content": "## Input: what is read\nbills, matches, receipts, ledger",
+        "height": 326,
+        "width": 1750,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1104,
+        5024
+      ],
+      "id": "b7dec487-f375-423c-b88b-51f58de6e0d5",
+      "name": "Stage 23: input"
+    },
+    {
+      "parameters": {
+        "content": "## Check and calculate\nCompare and age",
+        "height": 278,
+        "width": 210,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2864,
+        5024
+      ],
+      "id": "70248ba6-9395-4561-9ef7-aa158e4861d7",
+      "name": "Stage 24: logic"
+    },
+    {
+      "parameters": {
+        "content": "## Output: what is written or sent\ndifferences, ageing",
+        "height": 294,
+        "width": 1310,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3088,
+        5024
+      ],
+      "id": "dd205da6-7b12-4144-820a-f865b5f7f353",
+      "name": "Stage 25: output"
+    },
+    {
+      "parameters": {
+        "content": "## Output: what is written or sent\nAny new bills?",
+        "height": 230,
+        "width": 210,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2928,
+        2032
+      ],
+      "id": "f8df76f8-b65f-45a0-94d7-f263951d4f4e",
+      "name": "Stage 26: output"
+    },
+    {
+      "parameters": {
+        "content": "## Output: what is written or sent\nAny credits?",
+        "height": 230,
+        "width": 210,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4304,
+        3136
+      ],
+      "id": "a3568284-ba60-4d9b-99da-787dbe726af3",
+      "name": "Stage 27: output"
+    },
+    {
+      "parameters": {
+        "content": "## Output: what is written or sent\nAsk bursars to approve",
+        "height": 278,
+        "width": 210,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        6144,
+        3152
+      ],
+      "id": "07aff07b-118d-4359-9a1b-9edf4caa591c",
+      "name": "Stage 28: output"
+    },
+    {
+      "parameters": {
+        "content": "## Output: what is written or sent\nAny approved lines?",
+        "height": 230,
+        "width": 210,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2880,
+        4272
+      ],
+      "id": "55d56542-1375-4970-8d41-7c69f1e1b7b2",
+      "name": "Stage 29: output"
+    },
+    {
+      "parameters": {
+        "content": "## Input: what is read\nstatement log",
+        "height": 310,
+        "width": 430,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2864,
+        3424
+      ],
+      "id": "08726a2c-f9a0-44f4-b197-073981821980",
+      "name": "Stage 30: input"
+    },
+    {
+      "parameters": {
+        "content": "## Output: what is written or sent\nFind statement files",
+        "height": 310,
+        "width": 210,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3312,
+        3424
+      ],
+      "id": "24e910b3-8a92-4f04-aacc-168c328469b0",
+      "name": "Stage 31: output"
+    },
+    {
+      "parameters": {
+        "content": "## Check and calculate\nCheck file names",
+        "height": 262,
+        "width": 210,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3520,
+        3424
+      ],
+      "id": "2445ce35-9dfa-47ab-b4cd-057d19405ac5",
+      "name": "Stage 32: logic"
+    },
+    {
+      "parameters": {
+        "content": "## Output: what is written or sent\nLoop over files",
+        "height": 246,
+        "width": 210,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3744,
+        3424
+      ],
+      "id": "37d9c09c-e2a2-41aa-ad87-64d3b41dec68",
+      "name": "Stage 33: output"
+    },
+    {
+      "parameters": {
+        "content": "## Input: what is read\nWhich format",
+        "height": 310,
+        "width": 210,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4000,
+        3424
+      ],
+      "id": "57b5a4a9-ff88-4167-a0e4-2520923bf4e7",
+      "name": "Stage 34: input"
+    },
+    {
+      "parameters": {
+        "content": "## Input: what is read\nExtract xlsx",
+        "height": 278,
+        "width": 210,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4880,
+        3472
+      ],
+      "id": "e34b5c40-38ff-45ae-82f4-2c8c7d211690",
+      "name": "Stage 35: input"
+    },
+    {
+      "parameters": {
+        "content": "## Check and calculate\nTag rows",
+        "height": 278,
+        "width": 210,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        5104,
+        3472
+      ],
+      "id": "2747fc05-07ff-44f7-a8cb-6b4cc1d19d79",
+      "name": "Stage 36: logic"
+    },
+    {
+      "parameters": {
+        "content": "## Input: what is read\nExtract csv",
+        "height": 278,
+        "width": 210,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4416,
+        3424
+      ],
+      "id": "b5e6e98c-99d9-49b9-9732-2704f33acdba",
+      "name": "Stage 37: input"
+    },
+    {
+      "parameters": {
+        "content": "## Output: what is written or sent\nstatement log",
+        "height": 294,
+        "width": 650,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4352,
+        2272
+      ],
+      "id": "8d130d30-1888-4780-8263-b27537d6f4ab",
+      "name": "Stage 38: output"
+    },
+    {
+      "parameters": {
+        "content": "## Output: what is written or sent\nAny rejected files?, Tell staff about rejected files",
+        "height": 278,
+        "width": 430,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4368,
+        2672
+      ],
+      "id": "183a191e-f9cb-40b1-8aae-0644f3dd1e7d",
+      "name": "Stage 39: output"
+    },
+    {
+      "parameters": {
+        "content": "## Output: what is written or sent\nAnything to review?",
+        "height": 262,
+        "width": 210,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        5728,
+        3168
+      ],
+      "id": "666c9b66-0dd7-40bd-8716-223ddc730bf0",
+      "name": "Stage 40: output"
+    },
+    {
+      "parameters": {
+        "content": "## Input: what is read\nRun by hand (testing)",
+        "height": 262,
+        "width": 210,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        240
+      ],
+      "id": "a569c0b4-dd5d-4c29-9be5-8f452b934d6b",
+      "name": "Stage 41: input"
+    },
+    {
+      "parameters": {
+        "content": "## Input: what is read\nEvery Monday 7am",
+        "height": 262,
+        "width": 210,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        528
+      ],
+      "id": "6e9005e1-3092-41ae-9840-989cb2bce9d8",
+      "name": "Stage 42: input"
+    },
+    {
+      "parameters": {
+        "content": "## Input: what is read\nSettings",
+        "height": 230,
+        "width": 210,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        288,
+        352
+      ],
+      "id": "74a14b37-8818-440b-90d9-fc977ef47c49",
+      "name": "Stage 43: input"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Duplicates: Open students": {
+      "main": [
+        [
+          {
+            "node": "Duplicates: Rows students",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Duplicates: Rows students": {
+      "main": [
+        [
+          {
+            "node": "Duplicates: Compare names",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Duplicates: Compare names": {
+      "main": [
+        [
+          {
+            "node": "Duplicates: List pairs",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Bills: Open students",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Duplicates: List pairs": {
+      "main": [
+        [
+          {
+            "node": "Duplicates: Make pairs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Duplicates: Make pairs": {
+      "main": [
+        [
+          {
+            "node": "Duplicates: Save pairs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bills: Open students": {
+      "main": [
+        [
+          {
+            "node": "Bills: Rows students",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bills: Rows students": {
+      "main": [
+        [
+          {
+            "node": "Bills: Open fees",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bills: Open fees": {
+      "main": [
+        [
+          {
+            "node": "Bills: Rows fees",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bills: Rows fees": {
+      "main": [
+        [
+          {
+            "node": "Bills: Open discounts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bills: Open discounts": {
+      "main": [
+        [
+          {
+            "node": "Bills: Rows discounts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bills: Rows discounts": {
+      "main": [
+        [
+          {
+            "node": "Bills: Open register",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bills: Open register": {
+      "main": [
+        [
+          {
+            "node": "Bills: Rows register",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bills: Rows register": {
+      "main": [
+        [
+          {
+            "node": "Bills: Calculate bills",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bills: Calculate bills": {
+      "main": [
+        [
+          {
+            "node": "Bills: Any new bills?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bills: List register": {
+      "main": [
+        [
+          {
+            "node": "Bills: Make register",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bills: Make register": {
+      "main": [
+        [
+          {
+            "node": "Bills: Save register",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bills: Save register": {
+      "main": [
+        [
+          {
+            "node": "Bills: List ERP billing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bills: List ERP billing": {
+      "main": [
+        [
+          {
+            "node": "Bills: Make ERP billing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bills: Make ERP billing": {
+      "main": [
+        [
+          {
+            "node": "Bills: Save ERP billing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bills: Save ERP billing": {
+      "main": [
+        [
+          {
+            "node": "Bills: List billing exceptions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bills: List billing exceptions": {
+      "main": [
+        [
+          {
+            "node": "Bills: Make billing exceptions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bills: Make billing exceptions": {
+      "main": [
+        [
+          {
+            "node": "Bills: Save billing exceptions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bills: Save billing exceptions": {
+      "main": [
+        [
+          {
+            "node": "Bills: Pick printable bills",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bills: Pick printable bills": {
+      "main": [
+        [
+          {
+            "node": "Bills: Make printable bills",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bills: Make printable bills": {
+      "main": [
+        [
+          {
+            "node": "Bills: Save printable bills",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bills: Save printable bills": {
+      "main": [
+        [
+          {
+            "node": "Bills: Pick control totals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bills: Pick control totals": {
+      "main": [
+        [
+          {
+            "node": "Bills: Make control totals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bills: Make control totals": {
+      "main": [
+        [
+          {
+            "node": "Bills: Save control totals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match: Open students": {
+      "main": [
+        [
+          {
+            "node": "Match: Rows students",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match: Rows students": {
+      "main": [
+        [
+          {
+            "node": "Match: Open bills",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match: Open bills": {
+      "main": [
+        [
+          {
+            "node": "Match: Rows bills",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match: Rows bills": {
+      "main": [
+        [
+          {
+            "node": "Match: Open receipts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match: Open receipts": {
+      "main": [
+        [
+          {
+            "node": "Match: Rows receipts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match: Rows receipts": {
+      "main": [
+        [
+          {
+            "node": "Match: Open matches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match: Open matches": {
+      "main": [
+        [
+          {
+            "node": "Match: Rows matches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match: Rows matches": {
+      "main": [
+        [
+          {
+            "node": "Match: Open statement log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match: Match credits": {
+      "main": [
+        [
+          {
+            "node": "Match: Any credits?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Match: List statement log",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Match: Any rejected files?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match: List matches": {
+      "main": [
+        [
+          {
+            "node": "Match: Make matches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match: Make matches": {
+      "main": [
+        [
+          {
+            "node": "Match: Save matches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match: Save matches": {
+      "main": [
+        [
+          {
+            "node": "Match: Pick match summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match: Pick match summary": {
+      "main": [
+        [
+          {
+            "node": "Match: Make match summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match: Make match summary": {
+      "main": [
+        [
+          {
+            "node": "Match: Save match summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receipts: Open students": {
+      "main": [
+        [
+          {
+            "node": "Receipts: Rows students",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receipts: Rows students": {
+      "main": [
+        [
+          {
+            "node": "Receipts: Open bills",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receipts: Open bills": {
+      "main": [
+        [
+          {
+            "node": "Receipts: Rows bills",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receipts: Rows bills": {
+      "main": [
+        [
+          {
+            "node": "Receipts: Open matches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receipts: Open matches": {
+      "main": [
+        [
+          {
+            "node": "Receipts: Rows matches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receipts: Rows matches": {
+      "main": [
+        [
+          {
+            "node": "Receipts: Open receipts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receipts: Open receipts": {
+      "main": [
+        [
+          {
+            "node": "Receipts: Rows receipts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receipts: Rows receipts": {
+      "main": [
+        [
+          {
+            "node": "Receipts: Issue receipts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receipts: Issue receipts": {
+      "main": [
+        [
+          {
+            "node": "Receipts: Any approved lines?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receipts: List receipt register": {
+      "main": [
+        [
+          {
+            "node": "Receipts: Make receipt register",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receipts: Make receipt register": {
+      "main": [
+        [
+          {
+            "node": "Receipts: Save receipt register",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receipts: Save receipt register": {
+      "main": [
+        [
+          {
+            "node": "Receipts: List ERP posting",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receipts: List ERP posting": {
+      "main": [
+        [
+          {
+            "node": "Receipts: Make ERP posting",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receipts: Make ERP posting": {
+      "main": [
+        [
+          {
+            "node": "Receipts: Save ERP posting",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receipts: Save ERP posting": {
+      "main": [
+        [
+          {
+            "node": "Receipts: Pick printable receipts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receipts: Pick printable receipts": {
+      "main": [
+        [
+          {
+            "node": "Receipts: Make printable receipts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receipts: Make printable receipts": {
+      "main": [
+        [
+          {
+            "node": "Receipts: Save printable receipts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receipts: Save printable receipts": {
+      "main": [
+        [
+          {
+            "node": "Receipts: Pick posting totals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receipts: Pick posting totals": {
+      "main": [
+        [
+          {
+            "node": "Receipts: Make posting totals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receipts: Make posting totals": {
+      "main": [
+        [
+          {
+            "node": "Receipts: Save posting totals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receipts: Save posting totals": {
+      "main": [
+        [
+          {
+            "node": "Receipts: List receipt problems",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receipts: List receipt problems": {
+      "main": [
+        [
+          {
+            "node": "Receipts: Make receipt problems",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receipts: Make receipt problems": {
+      "main": [
+        [
+          {
+            "node": "Receipts: Save receipt problems",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reconcile: Open bills": {
+      "main": [
+        [
+          {
+            "node": "Reconcile: Rows bills",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reconcile: Rows bills": {
+      "main": [
+        [
+          {
+            "node": "Reconcile: Open matches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reconcile: Open matches": {
+      "main": [
+        [
+          {
+            "node": "Reconcile: Rows matches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reconcile: Rows matches": {
+      "main": [
+        [
+          {
+            "node": "Reconcile: Open receipts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reconcile: Open receipts": {
+      "main": [
+        [
+          {
+            "node": "Reconcile: Rows receipts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reconcile: Rows receipts": {
+      "main": [
+        [
+          {
+            "node": "Reconcile: Open ledger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reconcile: Open ledger": {
+      "main": [
+        [
+          {
+            "node": "Reconcile: Rows ledger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reconcile: Rows ledger": {
+      "main": [
+        [
+          {
+            "node": "Reconcile: Compare and age",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reconcile: Compare and age": {
+      "main": [
+        [
+          {
+            "node": "Reconcile: List differences",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reconcile: List differences": {
+      "main": [
+        [
+          {
+            "node": "Reconcile: Make differences",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reconcile: Make differences": {
+      "main": [
+        [
+          {
+            "node": "Reconcile: Save differences",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reconcile: Save differences": {
+      "main": [
+        [
+          {
+            "node": "Reconcile: List ageing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reconcile: List ageing": {
+      "main": [
+        [
+          {
+            "node": "Reconcile: Make ageing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reconcile: Make ageing": {
+      "main": [
+        [
+          {
+            "node": "Reconcile: Save ageing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bills: Any new bills?": {
+      "main": [
+        [
+          {
+            "node": "Bills: List register",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Match: Open students",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Match: Open students",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match: Any credits?": {
+      "main": [
+        [
+          {
+            "node": "Match: List matches",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Match: Anything to review?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Match: Anything to review?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receipts: Any approved lines?": {
+      "main": [
+        [
+          {
+            "node": "Receipts: List receipt register",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Reconcile: Open bills",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reconcile: Open bills",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match: Open statement log": {
+      "main": [
+        [
+          {
+            "node": "Match: Rows statement log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match: Rows statement log": {
+      "main": [
+        [
+          {
+            "node": "Match: Find statement files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match: Find statement files": {
+      "main": [
+        [
+          {
+            "node": "Match: Check file names",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match: Check file names": {
+      "main": [
+        [
+          {
+            "node": "Match: Loop over files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match: Loop over files": {
+      "main": [
+        [
+          {
+            "node": "Match: Match credits",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Match: Which format",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match: Which format": {
+      "main": [
+        [
+          {
+            "node": "Match: Extract csv",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Match: Extract xlsx",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Match: Tag rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match: Extract csv": {
+      "main": [
+        [
+          {
+            "node": "Match: Tag rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match: Extract xlsx": {
+      "main": [
+        [
+          {
+            "node": "Match: Tag rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match: Tag rows": {
+      "main": [
+        [
+          {
+            "node": "Match: Loop over files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match: List statement log": {
+      "main": [
+        [
+          {
+            "node": "Match: Make statement log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match: Make statement log": {
+      "main": [
+        [
+          {
+            "node": "Match: Save statement log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match: Any rejected files?": {
+      "main": [
+        [
+          {
+            "node": "Match: Tell staff about rejected files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match: Anything to review?": {
+      "main": [
+        [
+          {
+            "node": "Match: Ask bursars to approve",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Receipts: Open students",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match: Ask bursars to approve": {
+      "main": [
+        [
+          {
+            "node": "Receipts: Open students",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run by hand (testing)": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every Monday 7am": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Duplicates: Open students",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "timezone": "Africa/Lagos",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": [],
+  "tags": []
+}
